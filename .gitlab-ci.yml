@@ -1,0 +1,55 @@
+stages:
+  - build
+  - push
+  - deploy
+
+.docker_login: &docker_login
+  - echo "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+
+build_job:
+  stage: build
+  tags:
+    - shell
+  parallel:
+    matrix:
+      - IMAGE_NAME: "react-frontend"
+        FOLDER_NAME: "frontend"
+      - IMAGE_NAME: "go-api"
+        FOLDER_NAME: "go"
+      - IMAGE_NAME: "laravel-api"
+        FOLDER_NAME: "laravel"
+  script:
+    - docker build -t ${DOCKER_HUB_USER}/${IMAGE_NAME}:latest ./${FOLDER_NAME}
+
+push_to_dockerhub:
+  stage: push
+  tags:
+    - shell
+  needs: ["build_job"]
+  parallel:
+    matrix:
+      - IMAGE_NAME: ["react-frontend", "go-api", "laravel-api"]
+  script:
+    - *docker_login
+    - docker push ${DOCKER_HUB_USER}/${IMAGE_NAME}:latest
+    - docker rmi ${DOCKER_HUB_USER}/${IMAGE_NAME}:latest
+    - docker logout
+
+deploy_to_k8s:
+  stage: deploy
+  tags:
+    - shell
+  script:
+    - echo "Memulai Deployment ke namespace three-body-project"
+    - kubectl apply -f 00-common.yaml
+    - kubectl apply -f 01-laravel.yaml
+    - kubectl apply -f 02-go-api.yaml
+    - kubectl apply -f 03-frontend.yaml
+    - kubectl apply -f 04-ingress.yaml
+    - |
+      for app in laravel-api go-api react-frontend; do
+        echo "Checking health for: $app"
+        kubectl rollout status deployment/$app -n three-body-project --timeout=1200s || (echo "Deployment $app GAGAL, melakukan rollback..." && kubectl rollout undo deployment/$app -n three-body-project && exit 1)
+      done
+    - echo "Semua layanan di namespace three-body-project sudah stabil!"
+  when: manual
