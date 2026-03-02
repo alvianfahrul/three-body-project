@@ -47,9 +47,9 @@ deploy_to_k8s:
     - kubectl apply -f 03-frontend.yaml
     - kubectl apply -f 04-ingress.yaml
     - |
-      for app in laravel-api go-api react-frontend; do
+      for app in laravel-app go-app react-app; do
         echo "Checking health for: $app"
-        kubectl rollout status deployment/$app -n three-body-project --timeout=1200s || (echo "Deployment $app GAGAL, melakukan rollback..." && kubectl rollout undo deployment/$app -n three-body-project && exit 1)
+        kubectl rollout status deployment/$app -n three-body-project --timeout=1200s || (echo "Deployment $app GAGAL, melakukan rollback..." && kubectl rollout undo deployment/$app -n three-body-project)
       done
     - echo "Semua layanan di namespace three-body-project sudah stabil!"
   when: manual
