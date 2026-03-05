@@ -55,8 +55,8 @@ deploy_to_k8s:
         echo "-------------------------------------------------------"
         echo "Memeriksa kesehatan $app di namespace $NAMESPACE..."
         
-        # Memberikan catatan pada history revisi
-        kubectl annotate deployment/$app -n $NAMESPACE kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite
+        # Memberikan catatan pada history revisi (tambahkan || true agar tetap lanjut jika gagal)
+        kubectl annotate deployment/$app -n $NAMESPACE kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite || true
 
         # Menunggu status rollout (120 detik)
         if ! kubectl rollout status deployment/$app -n $NAMESPACE --timeout=120s; then
@@ -65,37 +65,39 @@ deploy_to_k8s:
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
 
           # 1. Mencari nama pod TERBARU yang mengandung nama app tersebut
-          # Ini lebih ampuh daripada hanya mencari berdasarkan label (-l app=...)
           echo "Mencari Pod yang bermasalah..."
           FAILED_POD=$(kubectl get pods -n $NAMESPACE --no-headers --sort-by=.metadata.creationTimestamp | grep "$app" | tail -n 1 | awk '{print $1}')
 
           echo "Riwayat revisi SEBELUM rollback:"
-          kubectl rollout history deployment/$app -n $NAMESPACE
+          kubectl rollout history deployment/$app -n $NAMESPACE || true
 
           echo "-------------------------------------------------------"
           if [ -z "$FAILED_POD" ]; then
             echo "PERINGATAN: Tidak menemukan pod spesifik untuk $app."
             echo "Mencoba mengambil log langsung dari deployment..."
-            kubectl logs deployment/$app -n $NAMESPACE --tail=50
+            # Tambahkan || true agar script tidak mati jika logs gagal ditarik
+            kubectl logs deployment/$app -n $NAMESPACE --tail=50 || true
           else
             echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
-            # Ambil log SEBELUM melakukan undo
-            kubectl logs $FAILED_POD -n $NAMESPACE --tail=50
+            # Tambahkan || true agar script tidak mati jika logs gagal ditarik
+            kubectl logs $FAILED_POD -n $NAMESPACE --tail=50 || true
           fi
           echo "-------------------------------------------------------"
 
+          # BAGIAN INI SEKARANG PASTI DIEKSEKUSI
           echo "Melakukan Rollback otomatis ke versi sebelumnya..."
           kubectl rollout undo deployment/$app -n $NAMESPACE
           
           echo "Riwayat revisi SESUDAH rollback:"
-          kubectl rollout history deployment/$app -n $NAMESPACE
+          kubectl rollout history deployment/$app -n $NAMESPACE || true
 
           echo "Deployment $app gagal, menghentikan pipeline."
+          # Akhiri script dengan error agar pipeline GitLab berwarna merah
           exit 1
         else
           echo "SUCCESS: $app berhasil dideploy dan sehat!"
           echo "Riwayat revisi terbaru:"
-          kubectl rollout history deployment/$app -n $NAMESPACE
+          kubectl rollout history deployment/$app -n $NAMESPACE || true
           echo "-------------------------------------------------------"
         fi
       done
