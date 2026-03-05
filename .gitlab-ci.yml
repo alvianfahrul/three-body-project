@@ -75,11 +75,16 @@ deploy_to_k8s:
           kubectl rollout history deployment/$app -n three-body-project
 
           echo "Log terakhir dari pod yang gagal (untuk debugging):"
-          # Mengambil logs dari pod yang memiliki label app tersebut (v3 yang gagal)
           kubectl logs deployment/$app -n three-body-project --tail=50
           
           echo "Deployment $app gagal, menghentikan pipeline."
           exit 1
+        else
+          # --- BAGIAN TAMBAHAN SAAT BERHASIL ---
+          echo "SUCCESS: $app berhasil dideploy!"
+          echo "Riwayat revisi terbaru:"
+          kubectl rollout history deployment/$app -n three-body-project
+          echo "-------------------------------------------------------"
         fi
       done
       
