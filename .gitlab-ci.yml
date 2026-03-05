@@ -47,51 +47,55 @@ deploy_to_k8s:
     - kubectl apply -f 03-frontend.yaml
 
     - |
-      # Daftar deployment yang akan diperiksa
+      # Daftar nama deployment (sesuaikan dengan nama di file YAML Anda)
       apps=("laravel-app" "go-app" "react-app")
+      NAMESPACE="three-body-project"
 
       for app in "${apps[@]}"; do
         echo "-------------------------------------------------------"
-        echo "Memeriksa kesehatan $app..."
+        echo "Memeriksa kesehatan $app di namespace $NAMESPACE..."
         
-        # Tambahkan catatan riwayat agar mudah dibaca
-        kubectl annotate deployment/$app -n three-body-project kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite
+        # Memberikan catatan pada history revisi
+        kubectl annotate deployment/$app -n $NAMESPACE kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite
 
-        # Tunggu status rollout
-        if ! kubectl rollout status deployment/$app -n three-body-project --timeout=120s; then
+        # Menunggu status rollout (120 detik)
+        if ! kubectl rollout status deployment/$app -n $NAMESPACE --timeout=120s; then
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
           echo "CRITICAL ERROR: $app GAGAL BERJALAN!"
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
 
-          # 1. Cari nama pod TERBARU (yang gagal) berdasarkan timestamp pembuatan
-          # Kita gunakan label selector 'app=$app' (pastikan label ini ada di YAML Anda)
-          FAILED_POD=$(kubectl get pods -n three-body-project -l app=$app --sort-by=.metadata.creationTimestamp --no-headers | tail -n 1 | awk '{print $1}')
+          # 1. Mencari nama pod TERBARU yang mengandung nama app tersebut
+          # Ini lebih ampuh daripada hanya mencari berdasarkan label (-l app=...)
+          echo "Mencari Pod yang bermasalah..."
+          FAILED_POD=$(kubectl get pods -n $NAMESPACE --no-headers --sort-by=.metadata.creationTimestamp | grep "$app" | tail -n 1 | awk '{print $1}')
 
           echo "Riwayat revisi SEBELUM rollback:"
-          kubectl rollout history deployment/$app -n three-body-project
+          kubectl rollout history deployment/$app -n $NAMESPACE
 
           echo "-------------------------------------------------------"
-          echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
-          # Ambil log SEBELUM melakukan undo, karena undo akan menghapus pod yang gagal ini
-          if [ -n "$FAILED_POD" ]; then
-            kubectl logs $FAILED_POD -n three-body-project --tail=50
+          if [ -z "$FAILED_POD" ]; then
+            echo "PERINGATAN: Tidak menemukan pod spesifik untuk $app."
+            echo "Mencoba mengambil log langsung dari deployment..."
+            kubectl logs deployment/$app -n $NAMESPACE --tail=50
           else
-            echo "Tidak dapat menemukan pod yang gagal untuk mengambil log."
+            echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
+            # Ambil log SEBELUM melakukan undo
+            kubectl logs $FAILED_POD -n $NAMESPACE --tail=50
           fi
           echo "-------------------------------------------------------"
 
           echo "Melakukan Rollback otomatis ke versi sebelumnya..."
-          kubectl rollout undo deployment/$app -n three-body-project
+          kubectl rollout undo deployment/$app -n $NAMESPACE
           
           echo "Riwayat revisi SESUDAH rollback:"
-          kubectl rollout history deployment/$app -n three-body-project
+          kubectl rollout history deployment/$app -n $NAMESPACE
 
           echo "Deployment $app gagal, menghentikan pipeline."
           exit 1
         else
-          echo "SUCCESS: $app berhasil dideploy!"
+          echo "SUCCESS: $app berhasil dideploy dan sehat!"
           echo "Riwayat revisi terbaru:"
-          kubectl rollout history deployment/$app -n three-body-project
+          kubectl rollout history deployment/$app -n $NAMESPACE
           echo "-------------------------------------------------------"
         fi
       done
