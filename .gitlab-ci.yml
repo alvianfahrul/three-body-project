@@ -54,7 +54,7 @@ deploy_to_k8s:
         echo "-------------------------------------------------------"
         echo "Memeriksa kesehatan $app..."
         
-        # Tambahkan catatan riwayat agar mudah dibaca di 'kubectl rollout history'
+        # Tambahkan catatan riwayat agar mudah dibaca
         kubectl annotate deployment/$app -n three-body-project kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite
 
         # Tunggu status rollout
@@ -63,24 +63,32 @@ deploy_to_k8s:
           echo "CRITICAL ERROR: $app GAGAL BERJALAN!"
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
 
+          # 1. Cari nama pod TERBARU (yang gagal) berdasarkan timestamp pembuatan
+          # Kita gunakan label selector 'app=$app' (pastikan label ini ada di YAML Anda)
+          FAILED_POD=$(kubectl get pods -n three-body-project -l app=$app --sort-by=.metadata.creationTimestamp --no-headers | tail -n 1 | awk '{print $1}')
+
           echo "Riwayat revisi SEBELUM rollback:"
           kubectl rollout history deployment/$app -n three-body-project
 
           echo "-------------------------------------------------------"
-          echo "Melakukan Rollback otomatis ke versi sebelumnya..."
-          kubectl rollout undo deployment/$app -n three-body-project
+          echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
+          # Ambil log SEBELUM melakukan undo, karena undo akan menghapus pod yang gagal ini
+          if [ -n "$FAILED_POD" ]; then
+            kubectl logs $FAILED_POD -n three-body-project --tail=50
+          else
+            echo "Tidak dapat menemukan pod yang gagal untuk mengambil log."
+          fi
           echo "-------------------------------------------------------"
 
+          echo "Melakukan Rollback otomatis ke versi sebelumnya..."
+          kubectl rollout undo deployment/$app -n three-body-project
+          
           echo "Riwayat revisi SESUDAH rollback:"
           kubectl rollout history deployment/$app -n three-body-project
 
-          echo "Log terakhir dari pod yang gagal (untuk debugging):"
-          kubectl logs deployment/$app -n three-body-project --tail=50
-          
           echo "Deployment $app gagal, menghentikan pipeline."
           exit 1
         else
-          # --- BAGIAN TAMBAHAN SAAT BERHASIL ---
           echo "SUCCESS: $app berhasil dideploy!"
           echo "Riwayat revisi terbaru:"
           kubectl rollout history deployment/$app -n three-body-project
