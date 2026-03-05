@@ -51,24 +51,34 @@ deploy_to_k8s:
       apps=("laravel-app" "go-app" "react-app")
 
       for app in "${apps[@]}"; do
+        echo "-------------------------------------------------------"
         echo "Memeriksa kesehatan $app..."
         
-        # Perintah ini akan menunggu sampai Pod benar-benar Running & Ready.
-        # Jika dalam 120 detik (2 menit) tidak sehat, perintah ini akan dianggap GAGAL.
+        # Tambahkan catatan riwayat agar mudah dibaca di 'kubectl rollout history'
+        kubectl annotate deployment/$app -n three-body-project kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite
+
+        # Tunggu status rollout
         if ! kubectl rollout status deployment/$app -n three-body-project --timeout=120s; then
-          echo "-------------------------------------------------------"
+          echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
           echo "CRITICAL ERROR: $app GAGAL BERJALAN!"
-          echo "Melakukan Rollback otomatis ke versi sebelumnya..."
+          echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+
+          echo "Riwayat revisi SEBELUM rollback:"
+          kubectl rollout history deployment/$app -n three-body-project
+
           echo "-------------------------------------------------------"
-          
-          # Perintah Rollback: Mengembalikan ke versi (revision) sebelumnya yang sukses
+          echo "Melakukan Rollback otomatis ke versi sebelumnya..."
           kubectl rollout undo deployment/$app -n three-body-project
+          echo "-------------------------------------------------------"
+
+          echo "Riwayat revisi SESUDAH rollback:"
+          kubectl rollout history deployment/$app -n three-body-project
+
+          echo "Log terakhir dari pod yang gagal (untuk debugging):"
+          # Mengambil logs dari pod yang memiliki label app tersebut (v3 yang gagal)
+          kubectl logs deployment/$app -n three-body-project --tail=50
           
-          # Memberikan informasi log kenapa gagal (opsional tapi sangat membantu)
-          echo "Log terakhir dari pod yang gagal:"
-          kubectl logs deployment/$app -n three-body-project --tail=20
-          
-          # Gagalkan pipeline GitLab agar kita mendapat notifikasi merah
+          echo "Deployment $app gagal, menghentikan pipeline."
           exit 1
         fi
       done
