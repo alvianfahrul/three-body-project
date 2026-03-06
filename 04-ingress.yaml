@@ -5,8 +5,26 @@ metadata:
   namespace: three-body-project
   annotations:
     nginx.ingress.kubernetes.io/use-regex: "true"
+    
     # $2 akan mengambil apapun yang ada setelah prefix /go/ atau /laravel/
     nginx.ingress.kubernetes.io/rewrite-target: /$2
+
+    # Membatasi maksimal 5 request per detik dari satu IP address
+    nginx.ingress.kubernetes.io/limit-rps: "5"
+
+    # (Opsional) Membatasi 300 request per menit
+    nginx.ingress.kubernetes.io/limit-rpm: "300"
+
+    # Maksimal 10 koneksi aktif bersamaan dari satu IP
+    nginx.ingress.kubernetes.io/limit-connections: "10"
+
+    # Kecepatan maksimal 1 Megabyte per detik
+    nginx.ingress.kubernetes.io/limit-rate: "1024"
+
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      limit_req_status 429;
+      limit_conn_status 429;
+
 spec:
   ingressClassName: nginx
   rules:
