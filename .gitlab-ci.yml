@@ -97,11 +97,11 @@ deploy_to_k8s:
           
           # Tentukan URL berdasarkan nama aplikasi (GANTI DENGAN URL ASLI KAMU NANTI)
           if [ "$app" == "laravel-app" ]; then
-            URL="http://api.domain-kamu.com/up"
+            URL="$LARAVEL_URL"
           elif [ "$app" == "go-app" ]; then
-            URL="http://go.domain-kamu.com/health"
+            URL="$GO_URL"
           elif [ "$app" == "react-app" ]; then
-            URL="http://app.domain-kamu.com/"
+            URL="$REACT_URL"
           fi
 
           MAX_RETRIES=3
