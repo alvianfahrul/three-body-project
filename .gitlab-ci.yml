@@ -58,8 +58,8 @@ deploy_to_k8s:
         # Memberikan catatan pada history revisi
         kubectl annotate deployment/$app -n $NAMESPACE kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite || true
 
-        # Menunggu status rollout (120 detik)
-        if ! kubectl rollout status deployment/$app -n $NAMESPACE --timeout=120s; then
+        # Menunggu status rollout (60 detik)
+        if ! kubectl rollout status deployment/$app -n $NAMESPACE --timeout=60s; then
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
           echo "CRITICAL ERROR: Pod $app GAGAL BERJALAN!"
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
