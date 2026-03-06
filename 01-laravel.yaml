@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: laravel
-        image: alvianfahrul/laravel-api:v999
+        image: alvianfahrul/laravel-api:latest
         imagePullPolicy: Always
         ports:
         - containerPort: 8001
