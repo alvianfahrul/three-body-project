@@ -19,7 +19,7 @@ spec:
       containers:
       - name: go
         image: 192.168.56.200:81/three-body-project/go-api:latest
-        imagePullPolicy: IfNotPresent
+        imagePullPolicy: Always
         ports:
         - containerPort: 8080
         env:
