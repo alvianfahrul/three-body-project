@@ -40,7 +40,7 @@ deploy_to_k8s:
   tags:
     - shell
   script:
-    - echo "Memulai Deployment..."
+    - echo "Memulai Deployment ke Kubernetes..."
     - kubectl apply -f 00-common.yaml
     - kubectl apply -f 01-laravel.yaml
     - kubectl apply -f 02-go-api.yaml
@@ -48,7 +48,6 @@ deploy_to_k8s:
     - kubectl apply -f 04-ingress.yaml
 
     - |
-      # Daftar nama deployment (sesuaikan dengan nama di file YAML Anda)
       apps=("laravel-app" "go-app" "react-app")
       NAMESPACE="three-body-project"
 
@@ -56,47 +55,27 @@ deploy_to_k8s:
         echo "-------------------------------------------------------"
         echo "Memeriksa kesehatan $app di namespace $NAMESPACE..."
         
-        # Memberikan catatan pada history revisi
+        # Memberikan anotasi untuk tracking history
         kubectl annotate deployment/$app -n $NAMESPACE kubernetes.io/change-cause="Deploying CI_JOB_ID: $CI_JOB_ID" --overwrite || true
 
-        # Menunggu status rollout (300 detik)
+        # 1. CEK STATUS ROLLOUT (Internal K8s)
         if ! kubectl rollout status deployment/$app -n $NAMESPACE --timeout=300s; then
           echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-          echo "CRITICAL ERROR: Pod $app GAGAL BERJALAN!"
-          echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-
-          FAILED_POD=$(kubectl get pods -n $NAMESPACE --no-headers --sort-by=.metadata.creationTimestamp | grep "$app" | tail -n 1 | awk '{print $1}')
-
-          echo "Riwayat revisi SEBELUM rollback:"
-          kubectl rollout history deployment/$app -n $NAMESPACE || true
-
-          echo "-------------------------------------------------------"
-          if [ -z "$FAILED_POD" ]; then
-            echo "PERINGATAN: Tidak menemukan pod spesifik untuk $app."
-            kubectl logs deployment/$app -n $NAMESPACE --tail=50 || true
-          else
-            echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
-            kubectl logs $FAILED_POD -n $NAMESPACE --tail=50 || true
-          fi
-          echo "-------------------------------------------------------"
-
-          echo "Melakukan Rollback otomatis ke versi sebelumnya..."
-          kubectl rollout undo deployment/$app -n $NAMESPACE
+          echo "CRITICAL ERROR: Pod $app GAGAL BERJALAN di Kubernetes!"
           
-          echo "Riwayat revisi SESUDAH rollback:"
-          kubectl rollout history deployment/$app -n $NAMESPACE || true
-
-          echo "Deployment $app gagal di level Pod, menghentikan pipeline."
+          FAILED_POD=$(kubectl get pods -n $NAMESPACE --no-headers --sort-by=.metadata.creationTimestamp | grep "$app" | tail -n 1 | awk '{print $1}')
+          
+          echo "Log terakhir dari pod yang GAGAL ($FAILED_POD):"
+          [ ! -z "$FAILED_POD" ] && kubectl logs $FAILED_POD -n $NAMESPACE --tail=50 || echo "Tidak ada log tersedia."
+          
+          echo "Melakukan Rollback otomatis..."
+          kubectl rollout undo deployment/$app -n $NAMESPACE
           exit 1
         else
-          echo "SUCCESS: Pod $app berhasil dideploy dan sehat secara internal K8s!"
+          echo "SUCCESS: Pod $app berhasil running secara internal."
           
-          # ==========================================================
-          # HTTP Health Check (Pendekatan 2)
-          # ==========================================================
-          echo "Memulai HTTP Health Check untuk $app..."
-          
-          # Tentukan URL berdasarkan nama aplikasi (GANTI DENGAN URL ASLI KAMU NANTI)
+          # 2. HTTP HEALTH CHECK (Eksternal Access)
+          # Menentukan URL berdasarkan nama aplikasi
           if [ "$app" == "laravel-app" ]; then
             URL="$LARAVEL_URL"
           elif [ "$app" == "go-app" ]; then
@@ -105,41 +84,41 @@ deploy_to_k8s:
             URL="$REACT_URL"
           fi
 
-          MAX_RETRIES=3
+          echo "Memulai HTTP Health Check untuk $app di $URL..."
+          
+          MAX_RETRIES=12
           RETRY_COUNT=0
           HTTP_STATUS=0
 
-          # Looping untuk mencoba cURL beberapa kali jika aplikasi butuh waktu pemanasan
           while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-            # Menggunakan cURL untuk mengambil HTTP status code (contoh: 200, 404, 500)
-            # Flag || echo "000" berguna jika domain tidak bisa di-resolve sama sekali
-            HTTP_STATUS=$(curl -o /dev/null -s -w "%{http_code}\n" $URL || echo "000")
+            # Menggunakan curl dengan timeout 5s agar tidak menggantung jika network bermasalah
+            HTTP_STATUS=$(curl -o /dev/null -s -w "%{http_code}\n" --max-time 5 "$URL" || echo "000")
             
-            # Kita anggap sukses jika status 200 (OK), 301 (Moved Permanently), atau 302 (Found)
-            if [ "$HTTP_STATUS" -eq 200 ] || [ "$HTTP_STATUS" -eq 301 ] || [ "$HTTP_STATUS" -eq 302 ]; then
+            # Cek jika status adalah 200, 301, atau 302
+            if [[ "$HTTP_STATUS" =~ ^(200|301|302)$ ]]; then
               break
             fi
             
-            echo "Menunggu endpoint $URL siap... (Percobaan $((RETRY_COUNT+1))/$MAX_RETRIES) - Status saat ini: $HTTP_STATUS"
-            sleep 5
             RETRY_COUNT=$((RETRY_COUNT+1))
+            echo "[$RETRY_COUNT/$MAX_RETRIES] Menunggu $URL siap... Status saat ini: $HTTP_STATUS"
+            
+            if [ $RETRY_COUNT -lt $MAX_RETRIES ]; then
+              sleep 5
+            fi
           done
-          
-          if [ "$HTTP_STATUS" -ne 200 ] && [ "$HTTP_STATUS" -ne 301 ] && [ "$HTTP_STATUS" -ne 302 ]; then
-             echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-             echo "CRITICAL ERROR: HTTP Health check GAGAL untuk $URL (Status Akhir: $HTTP_STATUS)"
-             echo "Melakukan Rollback otomatis karena aplikasi tidak merespons HTTP request..."
-             
-             kubectl rollout undo deployment/$app -n $NAMESPACE
-             exit 1
+
+          if [[ ! "$HTTP_STATUS" =~ ^(200|301|302)$ ]]; then
+            echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+            echo "CRITICAL ERROR: HTTP Health check GAGAL (Status: $HTTP_STATUS)"
+            echo "Aplikasi running tapi tidak bisa diakses. Melakukan Rollback..."
+            kubectl rollout undo deployment/$app -n $NAMESPACE
+            exit 1
           else
-             echo "SUCCESS: HTTP endpoint $URL merespons dengan baik (Status: $HTTP_STATUS)!"
+            echo "SUCCESS: $app dapat diakses via HTTP (Status: $HTTP_STATUS)!"
           fi
-          # ==========================================================
-          
-          echo "-------------------------------------------------------"
         fi
+        echo "-------------------------------------------------------"
       done
       
-    - echo "Semua Pod berhasil dideploy dan HTTP endpoint terverifikasi aktif!"
+    - echo "Deployment selesai! Semua layanan sehat dan dapat diakses."
   when: manual
