@@ -14,11 +14,11 @@ spec:
       labels:
         app: react
     spec:
+      imagePullSecrets:
+        - name: harbor-secret
       containers:
       - name: react
         image: 192.168.56.200:81/three-body-project/react-frontend:latest
-        imagePullSecrets:
-        - name: harbor-secret
         imagePullPolicy: Always
         ports:
         - containerPort: 3000
