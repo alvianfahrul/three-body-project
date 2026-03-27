@@ -14,11 +14,11 @@ spec:
       labels:
         app: laravel
     spec:
+      imagePullSecrets:
+        - name: harbor-secret
       containers:
       - name: laravel
         image: 192.168.56.200:81/three-body-project/laravel-api:latest
-        imagePullSecrets:
-        - name: harbor-secret
         imagePullPolicy: Always
         ports:
         - containerPort: 8001
