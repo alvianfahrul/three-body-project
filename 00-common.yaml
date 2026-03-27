@@ -16,3 +16,14 @@ data:
   DB_DATABASE: bGFyYXZlbA==
   DB_USERNAME: bGFyYXZlbA==
   DB_PASSWORD: MTIz
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: harbor-secret
+  namespace: three-body-project
+# Tipe ini khusus untuk kredensial Docker Registry
+type: kubernetes.io/dockerconfigjson
+data:
+  # Value di bawah ini adalah hasil base64 dari JSON docker config
+  .dockerconfigjson: eyJhdXRocyI6eyIxOTIuMTY4LjU2LjIwMDo4MSI6eyJ1c2VybmFtZSI6ImFkbWluIiwicGFzc3dvcmQiOiJBZG1pbjEyMzQ1IiwiYXV0aCI6IllXUnRhVzQ2UVdSdGFXNHhNak0wTlE9PSJ9fX0=
