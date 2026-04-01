@@ -50,6 +50,7 @@ deploy_to_k8s:
       when: on_success
   script:
     - echo "Memulai Deployment ke Kuber..."
+    - kubectl delete namespace three-body-project
     - kubectl apply -f 00-common.yaml
     - kubectl apply -f 01-laravel.yaml
     - kubectl apply -f 02-go-api.yaml
