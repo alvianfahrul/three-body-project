@@ -10,6 +10,9 @@ build_job:
   stage: build
   tags:
     - shell
+  rules:
+    - if: '$CI_COMMIT_MESSAGE =~ /\[build\]/i
+      when: on_success
   parallel:
     matrix:
       - IMAGE_NAME: "react-frontend"
@@ -27,8 +30,8 @@ push_to_harbor:
     - shell
   needs: ["build_job"]
   rules:
-    - if: '$ONLY_BUILD == "true"'
-      when: never
+    - if: '$CI_COMMIT_MESSAGE =~ /\[push\]/i
+      when: on_success
   parallel:
     matrix:
       - IMAGE_NAME: ["react-frontend", "go-api", "laravel-api"]
@@ -43,8 +46,8 @@ deploy_to_k8s:
   tags:
     - shell
   rules:
-    - if: '$ONLY_BUILD == "true"'
-      when: never
+    - if: '$CI_COMMIT_MESSAGE =~ /\[deploy\]/i
+      when: on_success
   script:
     - echo "Memulai Deployment ke Kubernetes..."
     - kubectl apply -f 00-common.yaml
