@@ -26,6 +26,9 @@ push_to_harbor:
   tags:
     - shell
   needs: ["build_job"]
+  rules:
+    - if: '$ONLY_BUILD == "true"'
+      when: never
   parallel:
     matrix:
       - IMAGE_NAME: ["react-frontend", "go-api", "laravel-api"]
@@ -39,6 +42,9 @@ deploy_to_k8s:
   stage: deploy
   tags:
     - shell
+  rules:
+    - if: '$ONLY_BUILD == "true"'
+      when: never
   script:
     - echo "Memulai Deployment ke Kubernetes..."
     - kubectl apply -f 00-common.yaml
