@@ -49,7 +49,7 @@ deploy_to_k8s:
     - if: '$CI_COMMIT_MESSAGE =~ /\[deploy\]/i'
       when: on_success
   script:
-    - echo "Memulai Deployment ke Kubernetes..."
+    - echo "Memulai Deployment ke Kuber..."
     - kubectl apply -f 00-common.yaml
     - kubectl apply -f 01-laravel.yaml
     - kubectl apply -f 02-go-api.yaml
