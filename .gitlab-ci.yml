@@ -11,7 +11,7 @@ build_job:
   tags:
     - shell
   rules:
-    - if: '$CI_COMMIT_MESSAGE =~ /\[build\]/i
+    - if: '$CI_COMMIT_MESSAGE =~ /\[build\]/i'
       when: on_success
   parallel:
     matrix:
@@ -30,7 +30,7 @@ push_to_harbor:
     - shell
   needs: ["build_job"]
   rules:
-    - if: '$CI_COMMIT_MESSAGE =~ /\[push\]/i
+    - if: '$CI_COMMIT_MESSAGE =~ /\[push\]/i'
       when: on_success
   parallel:
     matrix:
@@ -46,7 +46,7 @@ deploy_to_k8s:
   tags:
     - shell
   rules:
-    - if: '$CI_COMMIT_MESSAGE =~ /\[deploy\]/i
+    - if: '$CI_COMMIT_MESSAGE =~ /\[deploy\]/i'
       when: on_success
   script:
     - echo "Memulai Deployment ke Kubernetes..."
