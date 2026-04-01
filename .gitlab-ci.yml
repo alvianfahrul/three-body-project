@@ -57,7 +57,7 @@ deploy_to_k8s:
     - kubectl delete -f 01-laravel.yaml --ignore-not-found
     - kubectl delete -f 00-common.yaml --ignore-not-found
 
-    - echo "Memulai Deployment ke Kuber..."
+    - echo "Memulai Deployment ke Kubernetes..."
     - kubectl apply -f 00-common.yaml
     - kubectl apply -f 01-laravel.yaml
     - kubectl apply -f 02-go-api.yaml
