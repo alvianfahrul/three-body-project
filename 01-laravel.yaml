@@ -27,11 +27,11 @@ spec:
             name: db-secret
         resources:
           requests:
-            memory: "128Mi"
-            cpu: "100m"
-          limits:
+            cpu: "200m"
             memory: "256Mi"
-            cpu: "500m"
+          limits:
+            cpu: "1000m"
+            memory: "512Mi"
 ---
 apiVersion: v1
 kind: Service
